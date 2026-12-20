@@ -1,0 +1,715 @@
+install.packages("rvest")
+install.packages("dplyr")
+install.packages("stringr")
+install.packages("readr")
+install.packages("ggplot2")
+
+library(rvest)
+library(dplyr)
+library(stringr) 
+library(readr)
+library(ggplot2)
+
+list.files()
+
+cpu_file <- "CPU UserBenchmarks - 1427 Processors Compared.html"
+
+cpu_page <- read_html(cpu_file)
+
+
+print(cpu_page)
+
+
+cpu_rows <- html_elements(
+  cpu_page,
+  "table.mh-td tbody tr.hovertarget"
+)
+length(cpu_rows)
+
+head(html_text2(cpu_rows), 5)
+
+
+first_cpu <- html_elements(cpu_rows[[1]], "td")
+
+html_text2(first_cpu)
+
+html_text2(html_elements(first_cpu[[3]], ".mh-tc"))
+
+html_text2(html_elements(first_cpu[[3]], ".mh-td-u"))
+
+
+
+
+
+
+cpu_names <- html_elements(cpu_rows, "td:nth-child(2) a")
+
+cpu_names <- html_text2(cpu_names)
+
+head(cpu_names, 10)
+
+
+cpu_samples <- html_elements(
+  cpu_rows,
+  "td:nth-child(2) .mh-tc-muted"
+)
+
+cpu_samples <- html_text2(cpu_samples)
+
+head(cpu_samples, 10)
+
+
+cpu_details <- html_text2(
+  html_elements(cpu_rows, "td:nth-child(2)")
+)
+
+cpu_names <- str_match(
+  cpu_details,
+  "Compare\\s+(.+?)\\s+\\$[0-9,]+"
+)[, 2]
+
+cpu_samples <- str_match(
+  cpu_details,
+  "Samples\\s+([0-9.]+\\s*[kKmM]?)"
+)[, 2]
+
+head(cpu_names, 10)
+head(cpu_samples, 10)
+
+
+
+rating_raw <- sapply(cpu_rows, function(row) {
+  html_text2(html_elements(row, "td:nth-child(3)"))
+})
+
+cpu_rating <- as.numeric(
+  str_extract(rating_raw, "[0-9]+\\.?[0-9]*")
+)
+
+head(cpu_rating, 10)
+
+
+value_raw <- sapply(cpu_rows, function(row) {
+  html_text2(html_elements(row, "td:nth-child(4)"))
+})
+
+cpu_value <- as.numeric(
+  str_extract(value_raw, "[0-9]+\\.?[0-9]*")
+)
+
+head(cpu_value, 10)
+
+
+
+
+
+value_raw <- sapply(cpu_rows, function(row) {
+  html_text2(html_elements(row, "td:nth-child(4)"))
+})
+
+cpu_value <- as.numeric(
+  str_extract(value_raw, "[0-9]+\\.?[0-9]*")
+)
+
+head(cpu_value, 10)
+
+
+
+memory_raw <- sapply(cpu_rows, function(row) {
+  html_text2(html_elements(row, "td:nth-child(6)"))
+})
+
+cpu_memory <- as.numeric(
+  str_extract(memory_raw, "[0-9]+\\.?[0-9]*")
+)
+
+head(cpu_memory, 10)
+
+
+
+
+
+core8_raw <- sapply(cpu_rows, function(row) {
+  html_text2(html_elements(row, "td:nth-child(7)"))
+})
+
+cpu_core8 <- as.numeric(
+  str_replace_all(
+    str_extract(core8_raw, "[0-9,]+\\.?[0-9]*"),
+    ",",
+    ""
+  )
+)
+
+head(cpu_core8, 10)
+
+
+
+# Inspect all columns of the first CPU
+
+first_cpu <- html_elements(cpu_rows[[1]], "td")
+
+length(first_cpu)
+
+for (i in seq_along(first_cpu)) {
+  cat("\nColumn", i, ":\n")
+  print(html_text2(first_cpu[[i]]))
+}
+
+# Total CPU rows retrieved
+
+length(cpu_rows)
+
+# Check extracted variables
+
+head(cpu_names)
+head(cpu_samples)
+head(cpu_rating)
+head(cpu_value)
+head(cpu_memory)
+head(cpu_core8)
+
+
+
+# Convert sample counts into numeric values
+
+cpu_samples_num <- cpu_samples
+
+cpu_samples_num <- ifelse(
+  str_detect(cpu_samples_num, regex("k", ignore_case = TRUE)),
+  readr::parse_number(cpu_samples_num) * 1000,
+  ifelse(
+    str_detect(cpu_samples_num, regex("m", ignore_case = TRUE)),
+    readr::parse_number(cpu_samples_num) * 1000000,
+    readr::parse_number(cpu_samples_num)
+  )
+)
+
+
+
+cpu_samples_num <- as.numeric(cpu_samples_num)
+
+
+# Step 12: Create CPU dataset
+
+cpu_data <- data.frame(
+  name = cpu_names,
+  samples = cpu_samples_num,
+  user_rating = cpu_rating,
+  value = cpu_value,
+  avg_bench = avg_bench,
+  memory = cpu_memory,
+  core8 = cpu_core8,
+  mkt_share = cpu_mkt_share,
+  age_months = cpu_age,
+  price = cpu_price
+)
+
+# Display dataset
+
+View(cpu_data)
+
+# Check first six rows
+
+head(cpu_data)
+
+# Check dataset dimensions
+
+dim(cpu_data)
+
+# Check structure
+
+str(cpu_data)
+
+
+
+
+
+
+
+
+write.csv(
+  cpu_data,
+  "CPU_Data.csv",
+  row.names = FALSE
+)
+
+
+dim(cpu_data)
+
+head(cpu_data, 10)
+
+colSums(is.na(cpu_data))
+
+
+
+
+# PART B: DATA CLEANING
+
+# 1. Check missing values
+
+colSums(is.na(cpu_data))
+
+# Identify rows with missing values
+
+missing_rows <- cpu_data %>%
+  filter(
+    is.na(name) |
+      is.na(value) |
+      is.na(price)
+  )
+
+View(missing_rows)
+
+# Count missing rows
+
+nrow(missing_rows)
+
+
+# 2. Check missing values row by row
+
+cpu_data %>%
+  mutate(
+    missing_name = is.na(name),
+    missing_value = is.na(value),
+    missing_price = is.na(price)
+  ) %>%
+  filter(
+    missing_name |
+      missing_value |
+      missing_price
+  )
+
+
+
+
+
+
+# 3. Check duplicate CPU names
+
+sum(duplicated(cpu_data$name))
+
+# Display duplicate CPU records
+
+cpu_data %>%
+  filter(
+    duplicated(name) |
+      duplicated(name, fromLast = TRUE)
+  )
+
+
+
+
+
+
+# 4. Check numeric variables
+
+sapply(cpu_data[, -1], is.numeric)
+
+# Check complete dataset structure
+
+str(cpu_data)
+
+
+
+
+
+
+
+
+
+
+
+
+# 5. Check price outliers
+
+boxplot(
+  cpu_data$price,
+  main = "Boxplot of CPU Prices",
+  ylab = "Price (USD)"
+)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+# Check benchmark outliers
+
+boxplot(
+  cpu_data$avg_bench,
+  main = "Boxplot of Average CPU Benchmark",
+  ylab = "Average Benchmark Score"
+)
+
+
+
+# Missing values
+colSums(is.na(cpu_data))
+
+# Number of rows with missing prices
+sum(is.na(cpu_data$price))
+
+# Number of rows with missing CPU names
+sum(is.na(cpu_data$name))
+
+# Duplicate CPU names
+sum(duplicated(cpu_data$name))
+
+# Numeric variable check
+sapply(cpu_data[, -1], is.numeric)
+
+
+
+
+
+
+
+
+# Remove rows without CPU name or price
+
+cpu_clean <- cpu_data %>%
+  filter(
+    !is.na(name),
+    !is.na(price)
+  )
+
+# Check cleaned dataset
+
+dim(cpu_clean)
+
+colSums(is.na(cpu_clean))
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+write.csv(
+  cpu_clean,
+  "CPU_Data_Cleaned.csv",
+  row.names = FALSE
+)
+
+
+
+dim(cpu_clean)
+
+
+
+
+
+
+
+
+
+
+# PART C: EXPLORATORY DATA ANALYSIS
+
+
+# Check duplicate names in cleaned dataset
+
+sum(duplicated(cpu_clean$name))
+
+# Display duplicate CPU names
+
+cpu_clean %>%
+  filter(
+    duplicated(name) |
+      duplicated(name, fromLast = TRUE)
+  )
+
+
+
+
+# Summary statistics for all numeric variables
+
+summary_stats <- cpu_clean %>%
+  summarise(
+    across(
+      where(is.numeric),
+      list(
+        Mean = ~mean(.x, na.rm = TRUE),
+        Median = ~median(.x, na.rm = TRUE),
+        SD = ~sd(.x, na.rm = TRUE),
+        Min = ~min(.x, na.rm = TRUE),
+        Max = ~max(.x, na.rm = TRUE)
+      )
+    )
+  )
+
+# Display summary statistics
+
+print(summary_stats)
+
+
+
+
+
+# Convert summary statistics into a readable table
+
+summary_table <- data.frame(
+  Variable = names(cpu_clean)[-1],
+  Mean = sapply(cpu_clean[-1], mean),
+  Median = sapply(cpu_clean[-1], median),
+  SD = sapply(cpu_clean[-1], sd),
+  Minimum = sapply(cpu_clean[-1], min),
+  Maximum = sapply(cpu_clean[-1], max)
+)
+
+summary_table[, -1] <- round(summary_table[, -1], 2)
+
+print(summary_table)
+
+
+
+
+# PART C: HISTOGRAM
+
+
+ggplot(cpu_clean, aes(x = price)) +
+  geom_histogram(
+    bins = 10,
+    fill = "#F4A261",
+    color = "#7F5539",
+    linewidth = 0.7
+  ) +
+  labs(
+    title = "Distribution of CPU Prices",
+    x = "CPU Price (USD)",
+    y = "Number of CPUs"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(
+      face = "bold",
+      size = 16,
+      color = "#7F5539"
+    ),
+    axis.title = element_text(
+      face = "bold",
+      size = 12
+    )
+  )
+
+
+
+# PART D: CORRELATION ANALYSIS
+
+# Calculate Pearson correlations with CPU price
+
+correlation_results <- sapply(
+  cpu_clean[, -c(1, 10)],
+  function(x) {
+    cor(
+      cpu_clean$price,
+      x,
+      method = "pearson",
+      use = "complete.obs"
+    )
+  }
+)
+
+print(correlation_results)
+
+
+# Rank correlations by absolute strength
+
+correlation_ranking <- data.frame(
+  Variable = names(correlation_results),
+  Correlation = as.numeric(correlation_results)
+)
+
+correlation_ranking <- correlation_ranking %>%
+  arrange(desc(abs(Correlation)))
+
+print(correlation_ranking)
+
+
+
+
+
+
+
+
+
+
+
+
+# PART E: SCATTERPLOT ANALYSIS
+
+# Calculate correlation
+core8_correlation <- cor(
+  cpu_clean$price,
+  cpu_clean$core8,
+  method = "pearson",
+  use = "complete.obs"
+)
+
+# Create scatterplot with trend line
+ggplot(cpu_clean, aes(x = core8, y = price)) +
+  geom_point(
+    color = "#E59866",
+    size = 3,
+    alpha = 0.8
+  ) +
+  geom_smooth(
+    method = "lm",
+    se = TRUE,
+    color = "#7F5539",
+    fill = "#F6BD9A"
+  ) +
+  labs(
+    title = "CPU Price Increases with Core8 Performance",
+    subtitle = paste("Pearson correlation (r) =", round(core8_correlation, 3)),
+    x = "Core8 Performance Score",
+    y = "CPU Price (USD)"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(
+      face = "bold",
+      size = 15,
+      color = "#7F5539"
+    ),
+    plot.subtitle = element_text(color = "#A66A45"),
+    axis.title = element_text(face = "bold")
+  )
+
+
+
+
+
+
+# Identify potential outliers using residuals
+
+cpu_outliers <- cpu_clean %>%
+  mutate(
+    predicted_price = predict(
+      lm(price ~ core8, data = cpu_clean)
+    ),
+    residual = price - predicted_price
+  ) %>%
+  arrange(desc(abs(residual)))
+
+
+
+
+# Display the 10 CPUs with the largest residuals
+
+head(
+  cpu_outliers %>%
+    select(name, core8, price, predicted_price, residual),
+  10
+)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+install.packages("ggrepel")
+library(ggrepel)
+
+
+
+# Select the three most notable potential outliers
+
+selected_outliers <- head(cpu_outliers, 3)
+
+# Final scatterplot with labelled CPUs
+
+ggplot(cpu_clean, aes(x = core8, y = price)) +
+  
+  geom_point(
+    color = "#E59866",
+    size = 3,
+    alpha = 0.8
+  ) +
+  
+  geom_smooth(
+    method = "lm",
+    se = TRUE,
+    color = "#7F5539",
+    fill = "#F6BD9A"
+  ) +
+  
+  # Highlight the three selected CPUs
+  geom_point(
+    data = selected_outliers,
+    color = "#C0392B",
+    size = 4
+  ) +
+  
+  # Add CPU names as labels
+  geom_label_repel(
+    data = selected_outliers,
+    aes(label = name),
+    color = "#7F5539",
+    fill = "#FFF0E5",
+    size = 3.5,
+    max.overlaps = Inf
+  ) +
+  
+  labs(
+    title = "CPU Price and Core8 Performance",
+    subtitle = paste(
+      "Pearson correlation (r) =",
+      round(core8_correlation, 3)
+    ),
+    x = "Core8 Performance Score",
+    y = "CPU Price (USD)"
+  ) +
+  
+  theme_minimal() +
+  
+  theme(
+    plot.title = element_text(
+      face = "bold",
+      size = 15,
+      color = "#7F5539"
+    ),
+    plot.subtitle = element_text(color = "#A66A45"),
+    axis.title = element_text(face = "bold")
+  )
+
+
+ggsave(
+  "CPU_Final_Scatterplot.png",
+  width = 10,
+  height = 7,
+  dpi = 300
+)
